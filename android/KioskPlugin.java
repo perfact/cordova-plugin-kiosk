@@ -26,9 +26,12 @@ public class KioskPlugin extends CordovaPlugin {
     public static final String IS_IN_KIOSK = "isInKiosk";
     public static final String IS_SET_AS_LAUNCHER = "isSetAsLauncher";
     public static final String SET_ALLOWED_KEYS = "setAllowedKeys";
+    public static final String SET_LOCK_TASK = "setLockTask";
+    public static final String UNLOCK_LOCK_TASK = "unlockLockTask";
+    public static final String IS_IN_LOCK_TASK = "isInLockTask";
     
     @Override
-    public boolean execute(String action, JSONArray args, CallbackContext callbackContext) throws JSONException {
+    public boolean execute(final String action, JSONArray args, final CallbackContext callbackContext) throws JSONException {
         try {
             if (IS_IN_KIOSK.equals(action)) {
                 
@@ -65,6 +68,30 @@ public class KioskPlugin extends CordovaPlugin {
                 KioskActivity.allowedKeys = allowedKeys;
                 
                 callbackContext.success();
+                return true;
+            } else if (SET_LOCK_TASK.equals(action) || UNLOCK_LOCK_TASK.equals(action)
+                    || IS_IN_LOCK_TASK.equals(action)) {
+
+                if (!(cordova.getActivity() instanceof KioskActivity)) {
+                    callbackContext.error("Not running in KioskActivity");
+                    return true;
+                }
+                final KioskActivity activity = (KioskActivity) cordova.getActivity();
+                final boolean enabled = args.optBoolean(0, false);
+                activity.runOnUiThread(new Runnable() {
+                    public void run() {
+                        try {
+                            if (SET_LOCK_TASK.equals(action)) {
+                                activity.setLockTaskEnabled(enabled);
+                            } else if (UNLOCK_LOCK_TASK.equals(action)) {
+                                activity.unlockLockTask();
+                            }
+                            callbackContext.success(Boolean.toString(activity.isInLockTask()));
+                        } catch (Exception e) {
+                            callbackContext.error(e.getMessage());
+                        }
+                    }
+                });
                 return true;
             }
             callbackContext.error("Invalid action");
