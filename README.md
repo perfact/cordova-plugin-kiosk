@@ -64,6 +64,20 @@ For list of keycode values check KeyEvent reference: https://developer.android.c
 
 For complete example application check: https://github.com/hkalina/cordova-kiosk-demo
 
+**Lock Task Mode** - setting the app as a launcher only hides the status bar; the user can still pull down the notification shade. To block the shade, quick settings and recents, enable Android's Lock Task Mode (independent of the launcher setting):
+
+    KioskPlugin.setLockTask(true, function(inLockTask){ ... });
+    KioskPlugin.unlockLockTask(function(inLockTask){ ... }); // until the app process ends
+    KioskPlugin.isInLockTask(function(inLockTask){ ... });
+
+The setting is persisted and applied whenever the activity resumes, so the lock engages on a cold start before any JavaScript runs.
+
+* If a device policy controller (MDM) allowlists the app's package (`DevicePolicyManager.setLockTaskPackages()`), the lock engages without asking.
+* Otherwise Android falls back to screen pinning and asks the user to confirm. The app asks only once per process start, so declining does not loop.
+* Activities of other packages (system camera, gallery, dialer, ...) are blocked while locked, unless the MDM allowlists them as well.
+* `unlockLockTask()` leaves the lock without changing the persisted setting; the lock comes back after the next app restart.
+
+
 Tips
 ----
 

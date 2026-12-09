@@ -37,6 +37,36 @@ var KioskPlugin = {
         exec(function () {}, function (error) {
             alert("KioskPlugin.setAllowedKeys failed: " + error);
         }, "KioskPlugin", "setAllowedKeys", keyCodes);
+    },
+
+    // Enable or disable Android's Lock Task Mode (blocks the notification
+    // shade, quick settings and recents). The setting is persisted and
+    // re-applied on every start. The callback receives whether the app is in
+    // lock task right now; a pinning dialog may still be open at that point.
+    setLockTask: function (enabled, callback, errorCallback) {
+        exec(function (out) {
+            if (callback) callback(out == "true");
+        }, errorCallback || function (error) {
+            console.error("KioskPlugin.setLockTask failed: " + error);
+        }, "KioskPlugin", "setLockTask", [!!enabled]);
+    },
+
+    // Leave Lock Task Mode until the app process ends, without changing the
+    // persisted setting.
+    unlockLockTask: function (callback, errorCallback) {
+        exec(function (out) {
+            if (callback) callback(out == "true");
+        }, errorCallback || function (error) {
+            console.error("KioskPlugin.unlockLockTask failed: " + error);
+        }, "KioskPlugin", "unlockLockTask", []);
+    },
+
+    isInLockTask: function (callback) {
+        exec(function (out) {
+            callback(out == "true");
+        }, function (error) {
+            console.error("KioskPlugin.isInLockTask failed: " + error);
+        }, "KioskPlugin", "isInLockTask", []);
     }
     
 }

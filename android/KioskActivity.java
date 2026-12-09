@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.Bundle;
 import org.apache.cordova.*;
 import android.widget.*;
@@ -70,11 +72,109 @@ public class KioskActivity extends CordovaActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        applyLockTask();
+    }
+
+    @Override
     protected void onPause() {
             super.onPause();
+            // Only hold the foreground in kiosk mode, so that e.g. the dock's
+            // desktop mode can take over the screen otherwise.
+            if (!isDefaultLauncher()) {
+                return;
+            }
             ActivityManager activityManager = (ActivityManager) getApplicationContext()
                     .getSystemService(Context.ACTIVITY_SERVICE);
             activityManager.moveTaskToFront(getTaskId(), 0);
+    }
+
+    boolean isDefaultLauncher() {
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_HOME);
+        // Without a chosen default, this resolves to the system's chooser.
+        ResolveInfo res = getPackageManager().resolveActivity(
+                intent, PackageManager.MATCH_DEFAULT_ONLY);
+        return res != null && res.activityInfo != null
+                && getPackageName().equals(res.activityInfo.packageName);
+    }
+
+    // Lock Task Mode
+    //
+    // When enabled, the activity runs in Android's Lock Task Mode, which
+    // blocks the notification shade, quick settings and the recents screen.
+    // If a device policy controller (MDM) allowlists this package via
+    // DevicePolicyManager.setLockTaskPackages(), the lock engages silently.
+    // Otherwise Android falls back to screen pinning, which asks the user for
+    // confirmation first.
+    //
+    // The setting is persisted, so that the lock engages on a cold start
+    // before the web content has loaded. Two in-memory flags last until the
+    // process ends:
+    // - unlockedByUser: set by unlockLockTask(), keeps the lock off so that
+    //   a technician can leave the app.
+    // - lockTaskRequested: startLockTask() was already called once. Prevents
+    //   an endless loop of pinning dialogs if the user declines, because
+    //   declining resumes the activity again.
+
+    private static final String PREFS_NAME = "KioskPlugin";
+    private static final String PREF_LOCK_TASK = "lockTaskEnabled";
+
+    private static volatile boolean unlockedByUser = false;
+    private static volatile boolean lockTaskRequested = false;
+
+    boolean isLockTaskEnabled() {
+        return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(PREF_LOCK_TASK, false);
+    }
+
+    boolean isInLockTask() {
+        ActivityManager activityManager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        return activityManager.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
+    }
+
+    /** Persist the setting and apply it immediately. Must run on the UI thread. */
+    void setLockTaskEnabled(boolean enabled) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(PREF_LOCK_TASK, enabled).apply();
+        if (enabled) {
+            applyLockTask();
+        } else {
+            // Turning it on again later in this process asks once more.
+            lockTaskRequested = false;
+            if (isInLockTask()) {
+                stopLockTaskSafely();
+            }
+        }
+    }
+
+    /** Leave the lock until the process ends. Must run on the UI thread. */
+    void unlockLockTask() {
+        unlockedByUser = true;
+        if (isInLockTask()) {
+            stopLockTaskSafely();
+        }
+    }
+
+    private void applyLockTask() {
+        if (!isLockTaskEnabled() || unlockedByUser || lockTaskRequested || isInLockTask()) {
+            return;
+        }
+        lockTaskRequested = true;
+        try {
+            startLockTask();
+        } catch (Exception e) {
+            System.err.println("KioskActivity: startLockTask failed: " + e.getMessage());
+        }
+    }
+
+    private void stopLockTaskSafely() {
+        try {
+            stopLockTask();
+        } catch (Exception e) {
+            System.err.println("KioskActivity: stopLockTask failed: " + e.getMessage());
+        }
     }
 
     @Override
